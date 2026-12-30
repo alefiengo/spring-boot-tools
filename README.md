@@ -3,10 +3,64 @@
 [![Release](https://img.shields.io/github/v/release/alefiengo/spring-boot-tools)](https://github.com/alefiengo/spring-boot-tools/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A plugin for developing and reviewing Spring Boot applications with Claude Code and Codex.
+A migration from Spring Boot 3 to 4 can compile, start and still change the JSON
+your API returns. This plugin gives Claude Code and Codex guidance for catching
+changes like that, and tools for building, testing and reviewing Spring Boot
+applications.
+
 It provides 16 shared skills and seven MCP tools. Claude Code additionally loads seven specialist agents and five hooks.
-Build execution and verification share one runtime so hooks and tools can
-coordinate their work.
+
+## Example: a migration that passes the build
+
+Ask for the migration in plain words:
+
+```text
+Migrate this project from Spring Boot 3 to 4. Before editing anything, list
+what will break and what will change without an error.
+```
+
+The [migration skill](skills/spring-boot-3-to-4-migration/SKILL.md) sends Claude
+to compare real responses, because a passing build is not enough. These come
+from the same `GET /orders/1` in a small sample API, with `createdAt` removed:
+
+```text
+Before, Spring Boot 3.5.16
+{"id":1,"customer":"Ada","status":"NEW"}
+
+After the OpenRewrite recipe, 4.0.11: builds and starts, but null fields appear
+{"customer":"Ada","id":1,"note":null,"status":"NEW"}
+
+After the skill's fix, 4.2.1
+{"customer":"Ada","id":1,"status":"NEW"}
+```
+
+The application's `ObjectMapper` bean no longer configures the responses in
+Boot 4; the skill says to define a `JsonMapper` bean instead. It also covers two
+other problems reproduced in that sample on 4.2.1:
+
+- With only `flyway-core`, the application starts without running its migrations.
+  The first request fails with `Table "ORDERS" not found`.
+- `spring-boot-starter-amqp` no longer brings `RabbitTemplate`, so the code stops
+  compiling. The replacement is `spring-boot-starter-rabbitmq`.
+
+These results were recorded on 2026-12-30 by applying the skill's steps by hand.
+They are not a model transcript or an evaluation result.
+
+## Install
+
+You need Node.js 22 or newer, Python 3.11 or newer and a JDK on Linux, macOS or
+WSL; see [Requirements](#requirements). For Claude Code, run:
+
+```bash
+claude plugin marketplace add https://github.com/alefiengo/spring-boot-tools
+claude plugin install spring-boot-tools@spring-boot-tools-marketplace
+```
+
+Then start `claude` in your Spring Boot project and ask for what you need. To
+review your current changes, use `/spring-boot-tools:sb-pr-review`. For Codex,
+follow [its setup](#codex).
+
+If the plugin helps you, consider giving the repository a star.
 
 ## Requirements
 
@@ -22,9 +76,45 @@ Skills target Spring Boot 4 applications and include migration guidance for
 Boot 3 projects. Inspect the application's build before selecting dependency
 versions or adapting examples.
 
-For Codex installation, configuration and host differences, see
-[Codex support](docs/codex.md). Both hosts use the same MCP implementation;
-Codex verification is explicit and does not depend on Claude's Stop hook.
+## Installation details
+
+### Claude Code marketplace
+
+Claude Code installs the MCP dependencies itself when it copies the plugin
+from a marketplace: `package.json` and `package-lock.json` sit at the plugin
+root, where its automatic installer looks. If the install is skipped or
+fails, `/plugin` shows a note and the MCP server cannot start; run `npm ci` in
+the installed plugin root
+(`~/.claude/plugins/cache/spring-boot-tools-marketplace/spring-boot-tools/<version>/`)
+and `/reload-plugins`. A team can enable the plugin in its application's
+`.claude/settings.json`:
+
+```json
+{
+  "enabledPlugins": {
+    "spring-boot-tools@spring-boot-tools-marketplace": true
+  }
+}
+```
+
+The plugin registers its MCP server, hooks and optional Java language server
+from `.mcp.json`, `hooks/hooks.json` and `.lsp.json`.
+
+### Local checkout
+
+Clone the plugin and install its server dependencies:
+
+```bash
+git clone https://github.com/alefiengo/spring-boot-tools ~/dev/spring-boot-tools
+npm ci --prefix ~/dev/spring-boot-tools
+cd /path/to/your/spring-project
+claude --plugin-dir ~/dev/spring-boot-tools
+```
+
+With `--plugin-dir` or a marketplace added from a local path, the plugin loads
+in place and nothing is installed for you, so the `npm ci` step is required.
+
+### Installation doctor
 
 Check a local installation without changing it:
 
@@ -35,86 +125,17 @@ python3 /absolute/path/to/spring-boot-tools/scripts/install-doctor.py \
 
 Add `--json` for structured diagnostics. The doctor checks local prerequisites,
 registrations and workspace selection; it does not install packages, change
-host configuration, contact services or execute builds. See the
-[capability matrix](docs/capability-matrix.md) for host differences and the
-distinction between functional tests and measured usefulness.
-
-The [component evidence inventory](docs/component-evidence.json) distinguishes
-functional coverage from measured model benefit. The
-[evaluation methodology](docs/evaluation-methodology.md) explains offline
-baseline/full/component preparation, provenance and separate generation/judging
-metrics. The repository records no behavioral evaluation results, and no live
-comparative effectiveness or cost-saving result is claimed.
-
-To create a project, explicitly ask, for example:
-
-```text
-Initialize a new Spring Boot project in /path/to/new-service with Maven,
-Java and the web dependency. Use currently available Initializr options.
-```
-
-The initializer checks the active workspace and destination for an existing
-Maven/Gradle project context before contacting Spring Initializr. It never
-re-scaffolds an existing application, overwrites nonempty destinations or
-runs generated builds. See the initialization skill for supported targets.
-
-## Install and use
-
-For local use, clone the plugin and install its server dependencies:
-
-```bash
-git clone https://github.com/alefiengo/spring-boot-tools ~/dev/spring-boot-tools
-npm ci --prefix ~/dev/spring-boot-tools
-cd /path/to/your/spring-project
-claude --plugin-dir ~/dev/spring-boot-tools
-```
-
-Once loaded, try a request such as:
-
-```text
-Inspect this Spring Boot project, identify its build tool and modules,
-then run its tests and summarize any failures.
-```
-
-For a focused review, use `/sb-pr-review`. Claude selects the relevant
-reviewers and coordinates a verification gate.
-
-The plugin registers its MCP server, hooks and optional Java language server
-from `.mcp.json`, `hooks/hooks.json` and `.lsp.json`.
-
-For marketplace installation:
-
-```bash
-claude plugin marketplace add https://github.com/alefiengo/spring-boot-tools
-claude plugin install spring-boot-tools@spring-boot-tools-marketplace
-```
-
-Claude Code installs the MCP dependencies itself when it copies the plugin
-from a marketplace: `package.json` and `package-lock.json` sit at the plugin
-root, where its automatic installer looks. If the install is skipped or
-fails, `/plugin` shows a note and the MCP server cannot start; run `npm ci` in
-the installed plugin root
-(`~/.claude/plugins/cache/spring-boot-tools-marketplace/spring-boot-tools/<version>/`)
-and `/reload-plugins`. With `--plugin-dir` or a marketplace added from a local
-path, the plugin loads in place and nothing is installed for you: run
-`npm ci` in the plugin root yourself, as shown above. A team can enable the
-plugin in its application's `.claude/settings.json`:
-
-```json
-{
-  "enabledPlugins": {
-    "spring-boot-tools@spring-boot-tools-marketplace": true
-  }
-}
-```
+host configuration, contact services or execute builds.
 
 ### Codex
 
-Codex needs a local executor and the bundled launcher; it does not load the
-Claude hooks or agents. Install the dependencies with
-`npm ci --prefix /absolute/path/to/spring-boot-tools`, register a local
-marketplace as described in [Codex support](docs/codex.md), then start Codex in
-the application workspace:
+Codex uses the same MCP implementation, a local executor and the bundled
+launcher. It does not load the Claude hooks or agents, so its verification is
+explicit and does not depend on Claude's Stop hook. Install the dependencies
+with `npm ci --prefix /absolute/path/to/spring-boot-tools` and register a local
+marketplace as described in [Codex support](docs/codex.md), which also covers
+configuration and host differences. Then start Codex in the application
+workspace:
 
 ```bash
 node /absolute/path/to/spring-boot-tools/codex/run.mjs -C /absolute/path/to/application
@@ -202,8 +223,21 @@ skill lives in `skills/<name>/SKILL.md`.
 | `sb-pr-review` | Relevant reviewers, one verification gate and a shared verdict |
 
 For example, ask Claude to design an API, investigate slow queries or write
-tests for a specific behavior. Use `/sb-pr-review` for a review of the current
-changes.
+tests for a specific behavior. With `/spring-boot-tools:sb-pr-review`, Claude
+selects the relevant reviewers for the current changes and coordinates a
+verification gate.
+
+To create a project, explicitly ask, for example:
+
+```text
+Initialize a new Spring Boot project in /path/to/new-service with Maven,
+Java and the web dependency. Use currently available Initializr options.
+```
+
+The initializer checks the active workspace and destination for an existing
+Maven/Gradle project context before contacting Spring Initializr. It never
+re-scaffolds an existing application, overwrites nonempty destinations or
+runs generated builds. See the initialization skill for supported targets.
 
 ## Specialist agents
 
@@ -228,6 +262,9 @@ supplies reviewers with diffs and build results. Changes confined to prose
 need no application build or application reviewers.
 
 ## MCP tools
+
+Build execution and verification share one runtime so hooks and tools can
+coordinate their work.
 
 | Tool | Responsibility |
 |---|---|
@@ -341,6 +378,18 @@ inside that lock.
 The former `post-edit-compile` marker hook has been removed: Stop and MCP
 verification inspect current fingerprints directly, including edits made
 outside the host's Write/Edit tools. No compilation runs after every edit.
+
+## Evidence and evaluation
+
+The repository records no behavioral evaluation results, and no live
+comparative effectiveness or cost-saving result is claimed. The
+[capability matrix](docs/capability-matrix.md) covers host differences and the
+distinction between functional tests and measured usefulness. The
+[component evidence inventory](docs/component-evidence.json) distinguishes
+functional coverage from measured model benefit. The
+[evaluation methodology](docs/evaluation-methodology.md) explains offline
+baseline/full/component preparation, provenance and separate generation/judging
+metrics.
 
 ## Repository validation
 
