@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## [0.5.1](https://github.com/alefiengo/spring-boot-tools/compare/v0.5.0...v0.5.1)
+
+Guidance and documentation only: no changes to the MCP tools, hooks, options or
+dependencies, and the plugin's own requirements stay the same.
 
 - Migration skill: target Spring Boot 4.2.x instead of 4.1.x, state that no open
   OpenRewrite recipe goes past 4.0 (4.1 has a properties-only one) and list the
@@ -10,6 +13,8 @@
 - API contracts skill: springdoc 3.3.1 for Boot 4.2.x. Build/run skill: Java
   requirements of Boot 4.2.1.
 - Java example fixtures build with Spring Boot 4.2.1 and Spring Modulith 2.2.0.
+- README: opens with a real Boot 3 to 4 migration example and the short
+  installation steps; detailed installation notes move further down.
 
 ## [0.5.0](https://github.com/alefiengo/spring-boot-tools/compare/v0.4.0...v0.5.0)
 

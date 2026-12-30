@@ -171,9 +171,19 @@ variables itself, treats an absent or empty value as the default and, for an
 invalid value, shows a notice and uses the default. Project build files
 determine the build tool and dependency versions.
 
-## Update to v0.5.0
+## Update to v0.5.1
 
-See the [v0.5.0 release](https://github.com/alefiengo/spring-boot-tools/releases/tag/v0.5.0)
+The [v0.5.1 release](https://github.com/alefiengo/spring-boot-tools/releases/tag/v0.5.1)
+updates the migration guidance to Spring Boot 4.2 and has no compatibility
+changes from v0.5.0. In Claude Code, update the plugin with:
+
+```bash
+claude plugin marketplace update spring-boot-tools-marketplace
+claude plugin update spring-boot-tools@spring-boot-tools-marketplace
+```
+
+When updating from a version older than v0.5.0, see the
+[v0.5.0 release](https://github.com/alefiengo/spring-boot-tools/releases/tag/v0.5.0)
 and the [changelog](CHANGELOG.md) for compatibility changes:
 
 - Node.js 22 or later is required; the installation doctor rejects older
@@ -189,12 +199,12 @@ and the [changelog](CHANGELOG.md) for compatibility changes:
 - `guard-secrets` asks before writing local `.env` files and detects more
   credential formats, so some edits it allowed before are now denied.
 
-Update your installed plugin and restart the host so it reloads the manifests,
-hooks and MCP server. The MCP dependencies changed: a marketplace update
-installs them automatically, while a checkout used with `--plugin-dir` needs
-`npm ci` in its root. Then use the installation doctor above to check the
-bundle and workspace. Do not copy hook registrations from an older version into
-the updated installation. When updating from a version older than v0.4.0, also
+After updating, restart the host so it reloads the manifests, hooks and MCP
+server. The MCP dependencies changed in v0.5.0: a marketplace update installs
+them automatically, while a checkout used with `--plugin-dir` needs `npm ci` in
+its root. Then use the installation doctor above to check the bundle and
+workspace. Do not copy hook registrations from an older version into the
+updated installation. When updating from a version older than v0.4.0, also
 read the [v0.4.0 release](https://github.com/alefiengo/spring-boot-tools/releases/tag/v0.4.0)
 notes.
 
