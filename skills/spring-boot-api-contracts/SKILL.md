@@ -49,7 +49,7 @@ public record PageMeta(
 
 ### Errors (RFC 9457)
 
-Spring Framework 7 + Boot 4.1 has built-in support for `ProblemDetail`. Enable it:
+Spring Framework 7 + Boot 4 has built-in support for `ProblemDetail`. Enable it:
 
 ```yaml
 spring.mvc.problemdetails.enabled: true
@@ -147,7 +147,7 @@ Use `RestClient` (synchronous) or `WebClient` (reactive) as the underlying trans
 <dependency>
     <groupId>org.springdoc</groupId>
     <artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
-    <version>3.2.0</version> <!-- verified 2026-11-10 for Boot 4.1.x; Boot 4.0.x uses springdoc 3.0.x -->
+    <version>3.3.1</version> <!-- verified 2026-12-30 for Boot 4.2.x; Boot 4.1.x uses springdoc 3.2.0, Boot 4.0.x uses 3.0.x -->
 </dependency>
 ```
 

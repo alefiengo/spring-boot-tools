@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Migration skill: target Spring Boot 4.2.x instead of 4.1.x, state that no open
+  OpenRewrite recipe goes past 4.0 (4.1 has a properties-only one) and list the
+  4.1 and 4.2 changes to handle by hand, among them `spring-boot-starter-amqp`
+  switching to AMQP 1.0 and `X-Forwarded-Prefix` being ignored by default. Also
+  warn that `spring-boot-starter-batch` keeps job metadata in memory in Boot 4.
+- API contracts skill: springdoc 3.3.1 for Boot 4.2.x. Build/run skill: Java
+  requirements of Boot 4.2.1.
+- Java example fixtures build with Spring Boot 4.2.1 and Spring Modulith 2.2.0.
+
 ## [0.5.0](https://github.com/alefiengo/spring-boot-tools/compare/v0.4.0...v0.5.0)
 
 Breaking changes: Node.js 22 or newer is required, and the static endpoint

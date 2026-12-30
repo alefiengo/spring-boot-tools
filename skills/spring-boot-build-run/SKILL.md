@@ -12,7 +12,7 @@ description: >
 
 Guides compilation, execution, profile configuration, logs, and dependency management in Spring Boot.
 
-> Read the project's Boot and Java versions first and keep them. The Java 25 / Boot 4 snippets below apply to new projects or projects already on that line. Spring Boot 4.1.2 requires Java 17+ and is compatible up to Java 27 (verified 2026-11-10); check the system requirements of the selected patch release.
+> Read the project's Boot and Java versions first and keep them. The Java 25 / Boot 4 snippets below apply to new projects or projects already on that line. Spring Boot 4.2.1 requires Java 17+ and is compatible up to Java 27 (verified 2026-12-30); check the system requirements of the selected patch release.
 
 ## Discover once, execute once
 

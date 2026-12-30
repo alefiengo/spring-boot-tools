@@ -44,15 +44,18 @@ Before touching anything:
    - Tests with deprecated annotations and Testcontainers < 2.
    - Removed modular starters (see §3).
    - Flyway/Liquibase declared only as `flyway-core`/`liquibase-core`: Boot 4 needs `spring-boot-starter-flyway` / `spring-boot-starter-liquibase`, otherwise migrations silently stop running at startup.
+   - Spring Batch on `spring-boot-starter-batch`: in Boot 4 that starter keeps job metadata in memory, so executions silently stop being recorded in the existing database and restart history is lost. Change to `spring-boot-starter-batch-jdbc` to keep it; the recipe does not (verified 2026-12-30 on 4.2.1).
 
 ## 2. Automated recipe (OpenRewrite)
 
-The `org.openrewrite.java.spring.boot4.UpgradeSpringBoot_4_0` recipe does the mechanical work: upgrading the parent to Boot 4.0.x, Spring Framework 7, Spring Security 7, modular starters, renamed properties, BOM migrations, and test annotations. It includes `UpgradeSpringBoot_3_5`. After it, raise Boot to the current supported 4.x line (4.1.x as of 2026-11-10; 4.0.x OSS support ends 2026-12-31) and run `org.openrewrite.java.spring.boot4.SpringBootProperties_4_1`; there is no `UpgradeSpringBoot_4_1` recipe as of 2026-11-10.
+The `org.openrewrite.java.spring.boot4.UpgradeSpringBoot_4_0` recipe does the mechanical work: upgrading the parent to Boot 4.0.x, Spring Framework 7, Spring Security 7, modular starters, renamed properties, BOM migrations, and test annotations. It includes `UpgradeSpringBoot_3_5`. It stops at 4.0.x, whose OSS support ends 2026-12-31. Run it together with `org.openrewrite.java.spring.boot4.SpringBootProperties_4_1`, then set the Boot version to the current 4.2.x line yourself (4.2.1 as of 2026-12-30) and work through [Boot 4.1 and 4.2](#boot-41-and-42-changes-the-recipe-does-not-cover) by hand.
+
+`rewrite-spring` has no `UpgradeSpringBoot_4_1`, `UpgradeSpringBoot_4_2` or `SpringBootProperties_4_2` recipe (checked 2026-12-30). `io.moderne.java.spring.boot4.UpgradeSpringBoot_4_2` exists, but it is proprietary and needs a Moderne subscription. New OpenRewrite releases go only to the authenticated Code Genome Project repository; the latest on Maven Central are `rewrite-spring` 6.37.1 and `rewrite-maven-plugin` 6.46.1, which include both recipes used here.
 
 ```bash
 ./mvnw -U org.openrewrite.maven:rewrite-maven-plugin:run \
   -Drewrite.recipeArtifactCoordinates=org.openrewrite.recipe:rewrite-spring:<verified-version> \
-  -Drewrite.activeRecipes=org.openrewrite.java.spring.boot4.UpgradeSpringBoot_4_0 \
+  -Drewrite.activeRecipes=org.openrewrite.java.spring.boot4.UpgradeSpringBoot_4_0,org.openrewrite.java.spring.boot4.SpringBootProperties_4_1 \
   -Drewrite.exportDatatables=true
 
 # Review in small commits, never one giant diff
@@ -80,7 +83,7 @@ Run the app, fix every warning it logs, and **remove it** at the end.
 | `spring-boot-starter-aop`          | `spring-boot-starter-aspectj` (the recipe removes it instead when nothing uses `org.aspectj.lang.annotation`) |
 | `spring-boot-starter-web-services` | `spring-boot-starter-webservices`    |
 | `spring-boot-starter-web`          | `spring-boot-starter-webmvc` (old name deprecated) |
-| `spring-boot-starter-oauth2-resource-server` / `-client` | `spring-boot-starter-security-oauth2-resource-server` / `-client` (the old names still resolve in 4.1.1 as deprecated starters; their POM descriptions say so) |
+| `spring-boot-starter-oauth2-resource-server` / `-client` | `spring-boot-starter-security-oauth2-resource-server` / `-client` (the old names still resolve in 4.2.1 as deprecated starters; their POM descriptions say so) |
 | `flyway-core` / `liquibase-core` only | `spring-boot-starter-flyway` / `spring-boot-starter-liquibase` |
 | Jackson 2 BOM (`jackson-bom.version`) | Jackson 3 is the default; Jackson 2 lives under `jackson-2-bom.version` |
 | Testcontainers 1.x                 | Testcontainers 2.x                   |
@@ -91,6 +94,24 @@ Other underlying changes:
 - **JSpecify**: null-safety is declared throughout the framework. Parameters/methods marked `@Nullable`/non-null may now trigger compiler complaints with `jSpecify` enabled.
 - **Virtual threads** remain opt-in (`spring.threads.virtual.enabled=true`); measure the workload and downstream limits before enabling them.
 - **Built-in API versioning** in Spring Framework 7 (if you versioned manually with headers, review `/api/v1/**` in your mappings).
+
+### Boot 4.1 and 4.2 changes the recipe does not cover
+
+Check these when raising 4.0.x to 4.2.x (from the official release notes, verified 2026-12-30 against 4.2.1). Read both release notes for the integrations the project uses.
+
+| Area | What changes in 4.2 | Action |
+|------|---------------------|--------|
+| RabbitMQ | `spring-boot-starter-amqp` is now generic AMQP 1.0 and no longer brings `RabbitTemplate`/`@RabbitListener`; Boot's own classes move to `org.springframework.boot.rabbitmq` | Use `spring-boot-starter-rabbitmq`; `spring.rabbitmq.*` is unchanged |
+| Reverse proxy | `X-Forwarded-Prefix` is ignored by default; `server.forward-headers-strategy` is deprecated, and setting it together with its replacement fails startup | Use `server.request.header.forwarded.strategy` (`native` is now `web-server`). If the prefix is needed, set `server.request.header.forwarded.use-prefix=true`; Tomcat and Jetty then require the `framework` strategy |
+| Tomcat redirects | `sendRedirect` emits a relative `Location` by default | Compare redirects; `server.tomcat.servlet.use-relative-redirects=false` restores absolute ones |
+| WebFlux multipart | Limits of 1 MB on disk per part and 50 parts, previously unlimited | Set `spring.webflux.multipart.max-disk-usage-per-part` and `max-parts` |
+| Redis master/replica | `spring.data.redis.database` now applies; it was ignored and database 0 was used | Confirm which database holds the data |
+| Message converters | Boot's `HttpMessageConverters`, deprecated in 4.0, is removed, as are the other APIs deprecated in 4.0 | Use `ServerHttpMessageConvertersCustomizer` / `ClientHttpMessageConvertersCustomizer` |
+| `RestTemplate` | `RestTemplate`, `RestTemplateBuilder` and `TestRestTemplate` are deprecated, not removed | Plan the move to `RestClient` / `RestTestClient` as separate work |
+| Buildpack images | The default builder moves to Ubuntu 26.04, and Paketo's Spring Cloud Bindings break startup | Build with `BP_SPRING_CLOUD_BINDINGS_DISABLED=true` until fixed upstream |
+| Spring Cloud | The recipe selects 2025.1.x, whose compatibility check accepts only Boot 4.0/4.1 and stops startup on 4.2 | Use 2026.0.x with Boot 4.2 |
+
+From 4.1: the `layertools` jar mode is removed, `-DskipTests` no longer skips AOT processing of tests (use `-Dmaven.test.skip`), and jOOQ requires Java 21+.
 
 ## 4. Jackson 2 → 3 (the most treacherous change)
 
@@ -131,6 +152,7 @@ curl -sf http://localhost:8080/actuator/health | jq .
 Compatibility evidence must include real endpoint status/headers/body comparisons, readiness and clean startup, security negative cases, transaction/database integration and independently released consumer contracts. Compiling the new imports is insufficient. Document intentional API changes and the consumer migration/rollback plan; do not downgrade an already-applied database migration during rollback.
 
 Final checklist:
+- [ ] Boot is on a supported 4.x line, not left on the 4.0.x set by the recipe
 - [ ] Zero new deprecations in startup logs
 - [ ] `spring-boot-properties-migrator` removed
 - [ ] Response JSON identical to pre-migration (or the change documented)
@@ -140,11 +162,12 @@ Final checklist:
 
 ## 6. If the project is further behind (3.0–3.3)
 
-Migrate step by step: 3.0 → 3.2 → 3.4 → 3.5 → 4.0, using the corresponding recipe at each step (`UpgradeSpringBoot_3_2`, `UpgradeSpringBoot_3_4`, `UpgradeSpringBoot_3_5`, `UpgradeSpringBoot_4_0`). Compile and test between steps. Prefer staged upgrades when they help isolate failures; the sequence depends on dependencies and available recipes.
+Migrate step by step: 3.0 → 3.2 → 3.4 → 3.5 → 4.0 → 4.2, using the corresponding recipe at each step up to 4.0 (`UpgradeSpringBoot_3_2`, `UpgradeSpringBoot_3_4`, `UpgradeSpringBoot_3_5`, `UpgradeSpringBoot_4_0`) and the manual changes in §3 for 4.2. Compile and test between steps. Prefer staged upgrades when they help isolate failures; the sequence depends on dependencies and available recipes.
 
 ## References
 
 - [Official Spring Boot 4 migration guide](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide)
+- Release notes: [Spring Boot 4.1](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.1-Release-Notes), [Spring Boot 4.2](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.2-Release-Notes)
 - [OpenRewrite Boot 4 recipe](https://docs.openrewrite.org/recipes/java/spring/boot4/upgradespringboot_4_0-community-edition)
 
 Replace `<verified-version>` with an explicit released recipe version before executing; inspect the recipe documentation and changelog for the chosen target.
